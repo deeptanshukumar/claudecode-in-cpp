@@ -36,7 +36,7 @@ int main(int argc, char* argv[]) {
         {"messages", json::array({
             {{"role", "user"}, {"content", prompt}}
         })},
-        {"tools", json.array::({
+        {"tools", json::array({
             {
                 "type": "function",
                 "function": {
@@ -55,7 +55,7 @@ int main(int argc, char* argv[]) {
                 }
             },
             //more tools to add here
-            
+
         })}
     };
 			
