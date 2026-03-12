@@ -3,6 +3,7 @@
 #include <string>
 #include <fstream>
 #include <sstream>
+#include <cstdio>
 
 #include <cpr/cpr.h>
 #include <nlohmann/json.hpp>
@@ -27,6 +28,21 @@ std::string write_file(const std::string& file_path, const std::string& content)
     file << content;
     file.close();
     return "File written successfully";
+}
+
+std::string execute_bash(const std::string& command) {
+    std::string cmd = command + " 2>&1";
+    FILE* pipe = popen(cmd.c_str(), "r");
+    if (!pipe) {
+        return "Error: Could not execute command";
+    }
+    std::string output;
+    char buffer[256];
+    while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+        output += buffer;
+    }
+    pclose(pipe);
+    return output;
 }
 
 int main(int argc, char* argv[]) {
@@ -89,6 +105,18 @@ int main(int argc, char* argv[]) {
                       {{"type", "string"},
                        {"description",
                         "The content to write to the file"}}}}}}}}}}
+        ,
+        {{"type", "function"},
+         {"function",
+          {{"name", "Bash"},
+           {"description", "Execute a shell command"},
+           {"parameters",
+            {{"type", "object"},
+             {"required", nlohmann::json::array({"command"})},
+             {"properties",
+              {{"command",
+                {{"type", "string"},
+                 {"description", "The command to execute"}}}}}}}}}
     });
 
     json messages = json::array({
@@ -145,6 +173,9 @@ int main(int argc, char* argv[]) {
                     std::string file_path = arguments["file_path"];
                     std::string content = arguments["content"];
                     tool_result = write_file(file_path, content);
+                } else if (tool_name == "Bash") {
+                    std::string command = arguments["command"];
+                    tool_result = execute_bash(command);
                 }
 
                 // Add tool result to messages
