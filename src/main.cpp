@@ -19,6 +19,16 @@ std::string read_file(const std::string& file_path) {
     return buffer.str();
 }
 
+std::string write_file(const std::string& file_path, const std::string& content) {
+    std::ofstream file(file_path);
+    if (!file.is_open()) {
+        return "Error: Could not open file " + file_path + " for writing";
+    }
+    file << content;
+    file.close();
+    return "File written successfully";
+}
+
 int main(int argc, char* argv[]) {
     if (argc < 3 || std::string(argv[1]) != "-p") {
         std::cerr << "Expected first argument to be '-p'" << std::endl;
@@ -60,7 +70,25 @@ int main(int argc, char* argv[]) {
                     {"required", json::array({"file_path"})}
                 }}
             }}
-        }
+        },
+
+
+        {{"type", "function"},
+               {"function",
+                {{"name", "Write"},
+                 {"description", "Write content to a file"},
+                 {"parameters",
+                  {{"type", "object"},
+                   {"required",
+                    nlohmann::json::array({"file_path", "content"})},
+                   {"properties",
+                    {{"file_path",
+                      {{"type", "string"},
+                       {"description", "The path to the file to write to"}}},
+                     {"content",
+                      {{"type", "string"},
+                       {"description",
+                        "The content to write to the file"}}}}}}}}}}
     });
 
     json messages = json::array({
@@ -113,6 +141,10 @@ int main(int argc, char* argv[]) {
                 if (tool_name == "Read") {
                     std::string file_path = arguments["file_path"];
                     tool_result = read_file(file_path);
+                } else if (tool_name == "Write") {
+                    std::string file_path = arguments["file_path"];
+                    std::string content = arguments["content"];
+                    tool_result = write_file(file_path, content);
                 }
 
                 // Add tool result to messages
