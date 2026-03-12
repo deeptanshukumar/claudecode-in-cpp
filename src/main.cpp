@@ -1,11 +1,23 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <fstream>
+#include <sstream>
 
 #include <cpr/cpr.h>
 #include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
+
+std::string read_file(const std::string& file_path) {
+    std::ifstream file(file_path);
+    if (!file.is_open()) {
+        return "Error: Could not open file " + file_path;
+    }
+    std::stringstream buffer;
+    buffer << file.rdbuf();
+    return buffer.str();
+}
 
 int main(int argc, char* argv[]) {
     if (argc < 3 || std::string(argv[1]) != "-p") {
@@ -31,60 +43,94 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    json request_body = {
-        {"model", "anthropic/claude-haiku-4.5"},
-        {"messages", json::array({
-            {{"role", "user"}, {"content", prompt}}
-        })},
-        {"tools", json::array({
-            {
-                {"type", "function"},
-                {"function", {
-                    {"name", "Read"},
-                    {"description", "Read and return the contents of a file"},
-                    {"parameters", {
-                        {"type", "object"},
-                        {"properties", {
-                            {"file_path", {
-                                {"type", "string"},
-                                {"description", "The path to the file to read"}
-                            }}
-                        }},
-                        {"required", json::array({"file_path"})}
-                    }}
+    json tools = json::array({
+        {
+            {"type", "function"},
+            {"function", {
+                {"name", "Read"},
+                {"description", "Read and return the contents of a file"},
+                {"parameters", {
+                    {"type", "object"},
+                    {"properties", {
+                        {"file_path", {
+                            {"type", "string"},
+                            {"description", "The path to the file to read"}
+                        }}
+                    }},
+                    {"required", json::array({"file_path"})}
                 }}
+            }}
+        }
+    });
+
+    json messages = json::array({
+        {{"role", "user"}, {"content", prompt}}
+    });
+
+    // Agent loop
+    while (true) {
+        json request_body = {
+            {"model", "anthropic/claude-haiku-4.5"},
+            {"messages", messages},
+            {"tools", tools}
+        };
+
+        cpr::Response response = cpr::Post(
+            cpr::Url{base_url + "/chat/completions"},
+            cpr::Header{
+                {"Authorization", "Bearer " + api_key},
+                {"Content-Type", "application/json"}
             },
-            //more tools to add here
+            cpr::Body{request_body.dump()}
+        );
 
-        })}
-    };
-			
-    cpr::Response response = cpr::Post(
-        cpr::Url{base_url + "/chat/completions"},
-        cpr::Header{
-            {"Authorization", "Bearer " + api_key},
-            {"Content-Type", "application/json"}
-        },
-        cpr::Body{request_body.dump()}
-    );
+        if (response.status_code != 200) {
+            std::cerr << "HTTP error: " << response.status_code << std::endl;
+            return 1;
+        }
 
-    if (response.status_code != 200) {
-        std::cerr << "HTTP error: " << response.status_code << std::endl;
-        return 1;
+        json result = json::parse(response.text);
+
+        if (!result.contains("choices") || result["choices"].empty()) {
+            std::cerr << "No choices in response" << std::endl;
+            return 1;
+        }
+
+        json message = result["choices"][0]["message"];
+        
+        // Add assistant message to conversation
+        messages.push_back(message);
+
+        // Check if there are tool calls
+        if (message.contains("tool_calls") && !message["tool_calls"].is_null()) {
+            // Execute each tool call
+            for (const auto& tool_call : message["tool_calls"]) {
+                std::string tool_name = tool_call["function"]["name"];
+                json arguments = json::parse(tool_call["function"]["arguments"].get<std::string>());
+                std::string tool_call_id = tool_call["id"];
+
+                std::string tool_result;
+                if (tool_name == "Read") {
+                    std::string file_path = arguments["file_path"];
+                    tool_result = read_file(file_path);
+                }
+
+                // Add tool result to messages
+                messages.push_back({
+                    {"role", "tool"},
+                    {"tool_call_id", tool_call_id},
+                    {"content", tool_result}
+                });
+            }
+            // Continue loop to get next response
+        } else {
+            // No tool calls, output the content
+            if (message.contains("content") && !message["content"].is_null()) {
+                std::cout << message["content"].get<std::string>();
+            }
+            break;
+        }
     }
-
-    json result = json::parse(response.text);
-
-    if (!result.contains("choices") || result["choices"].empty()) {
-        std::cerr << "No choices in response" << std::endl;
-        return 1;
-    }
-
-    // You can use print statements as follows for debugging, they'll be visible when running tests.
-    std::cerr << "Logs from your program will appear here!" << std::endl;
-
-    // TODO: Uncomment the line below to pass the first stage
-    std::cout << result["choices"][0]["message"]["content"].get<std::string>();
 
     return 0;
 }
