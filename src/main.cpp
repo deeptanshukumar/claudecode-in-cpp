@@ -106,17 +106,23 @@ int main(int argc, char* argv[]) {
                        {"description",
                         "The content to write to the file"}}}}}}}}}}
         ,
-        {{"type", "function"},
-         {"function",
-          {{"name", "Bash"},
-           {"description", "Execute a shell command"},
-           {"parameters",
-            {{"type", "object"},
-             {"required", nlohmann::json::array({"command"})},
-             {"properties",
-              {{"command",
-                {{"type", "string"},
-                 {"description", "The command to execute"}}}}}}}}}
+        {
+            {"type", "function"},
+            {"function", {
+                {"name", "Bash"},
+                {"description", "Execute a shell command"},
+                {"parameters", {
+                    {"type", "object"},
+                    {"properties", {
+                        {"command", {
+                            {"type", "string"},
+                            {"description", "The command to execute"}
+                        }}
+                    }},
+                    {"required", json::array({"command"})}
+                }}
+            }}
+        }
     });
 
     json messages = json::array({
